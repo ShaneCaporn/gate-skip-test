@@ -1,7 +1,22 @@
 name: 📦 Tag, Build and Push Docker Image
 on:
   workflow_dispatch:
-  pull_request:
+    inputs:
+      qa:
+        description: 'QA'
+        type: choice
+        options: [deploy, skip]
+        default: deploy
+      uat:
+        description: 'UAT'
+        type: choice
+        options: [deploy, skip]
+        default: deploy
+      prd:
+        description: 'Production'
+        type: choice
+        options: [deploy, skip]
+        default: deploy  pull_request:
     types: [closed]
     branches:
       - develop
