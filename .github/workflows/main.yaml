@@ -1,8 +1,24 @@
 name: Gate skip test
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      qa:
+        description: QA
+        type: choice
+        options: [deploy, skip]
+        default: deploy
+      uat:
+        description: UAT
+        type: choice
+        options: [deploy, skip]
+        default: deploy
+      prd:
+        description: Production
+        type: choice
+        options: [deploy, skip]
+        default: deploy
 permissions:
   contents: read
-  actions: read
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -10,16 +26,19 @@ jobs:
       - run: echo built
   deploy-qa:
     needs: build
+    if: ${{ inputs.qa == 'deploy' }}
     uses: ./.github/workflows/deploy.yaml
     with:
       environment: Platform-QA
   deploy-uat:
-    needs: deploy-qa
+    needs: [build, deploy-qa]
+    if: ${{ !cancelled() && !failure() && inputs.uat == 'deploy' }}
     uses: ./.github/workflows/deploy.yaml
     with:
       environment: Platform-UAT
   deploy-prd:
-    needs: deploy-uat
+    needs: [build, deploy-uat]
+    if: ${{ !cancelled() && !failure() && inputs.prd == 'deploy' }}
     uses: ./.github/workflows/deploy.yaml
     with:
       environment: Platform-Production

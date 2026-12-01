@@ -5,29 +5,9 @@ on:
       environment:
         required: true
         type: string
-permissions:
-  contents: read
-  actions: read
 jobs:
   deploy:
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}
     steps:
-      - name: Deploy or skip (from approval comment)
-        id: decide
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TARGET_ENV: ${{ inputs.environment }}
-        run: |
-          COMMENT=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/approvals" \
-            --jq "[.[] | select(any(.environments[]; .name == \"$TARGET_ENV\"))] | last | .comment // \"\"")
-          echo "Approval comment: '$COMMENT'"
-          if echo "$COMMENT" | grep -qiw 'skip'; then
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-            echo "::notice::$TARGET_ENV skipped by reviewer"
-          else
-            echo "skip=false" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Deploy
-        if: steps.decide.outputs.skip != 'true'
-        run: echo "deployed to ${{ inputs.environment }}"
+      - run: echo "deployed to ${{ inputs.environment }}"
