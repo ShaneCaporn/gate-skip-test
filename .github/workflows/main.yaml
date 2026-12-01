@@ -8,7 +8,8 @@ jobs:
   deploy-qa:
     needs: build
     uses: ./.github/workflows/deploy.yaml
-    with: { environment: Platform-QA }
+    with:
+      environment: Platform-QA
   skip-qa:
     needs: build
     runs-on: ubuntu-latest
@@ -19,7 +20,8 @@ jobs:
     needs: [deploy-qa, skip-qa]
     if: ${{ !cancelled() && (needs.deploy-qa.result == 'success' || needs.skip-qa.result == 'success') }}
     uses: ./.github/workflows/deploy.yaml
-    with: { environment: Platform-UAT }
+    with:
+      environment: Platform-UAT
   skip-uat:
     needs: [deploy-qa, skip-qa]
     if: ${{ !cancelled() && (needs.deploy-qa.result == 'success' || needs.skip-qa.result == 'success') }}
@@ -31,7 +33,8 @@ jobs:
     needs: [deploy-uat, skip-uat]
     if: ${{ !cancelled() && (needs.deploy-uat.result == 'success' || needs.skip-uat.result == 'success') }}
     uses: ./.github/workflows/deploy.yaml
-    with: { environment: Platform-Production }
+    with:
+      environment: Platform-Production
   skip-prd:
     needs: [deploy-uat, skip-uat]
     if: ${{ !cancelled() && (needs.deploy-uat.result == 'success' || needs.skip-uat.result == 'success') }}
