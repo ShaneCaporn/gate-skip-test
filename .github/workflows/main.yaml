@@ -1,22 +1,6 @@
 name: Main Pipeline
 on:
   workflow_dispatch:
-    inputs:
-      qa:
-        description: 'QA (test-manual only)'
-        type: choice
-        options: [deploy, skip]
-        default: deploy
-      uat:
-        description: 'UAT (test-manual only)'
-        type: choice
-        options: [deploy, skip]
-        default: deploy
-      prd:
-        description: 'Production (test-manual only)'
-        type: choice
-        options: [deploy, skip]
-        default: deploy
   pull_request:
     types: [closed]
     branches: [develop, test-manual]
