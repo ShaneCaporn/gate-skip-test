@@ -1,43 +1,25 @@
 name: Gate skip test
 on: workflow_dispatch
+permissions:
+  contents: read
+  actions: read
 jobs:
   build:
     runs-on: ubuntu-latest
-    steps: [{ run: echo built }]
-
+    steps:
+      - run: echo built
   deploy-qa:
     needs: build
     uses: ./.github/workflows/deploy.yaml
     with:
       environment: Platform-QA
-  skip-qa:
-    needs: build
-    runs-on: ubuntu-latest
-    environment: Platform-Skip
-    steps: [{ run: echo "QA skipped" }]
-
   deploy-uat:
-    needs: [deploy-qa, skip-qa]
-    if: ${{ !cancelled() && (needs.deploy-qa.result == 'success' || needs.skip-qa.result == 'success') }}
+    needs: deploy-qa
     uses: ./.github/workflows/deploy.yaml
     with:
       environment: Platform-UAT
-  skip-uat:
-    needs: [deploy-qa, skip-qa]
-    if: ${{ !cancelled() && (needs.deploy-qa.result == 'success' || needs.skip-qa.result == 'success') }}
-    runs-on: ubuntu-latest
-    environment: Platform-Skip
-    steps: [{ run: echo "UAT skipped" }]
-
   deploy-prd:
-    needs: [deploy-uat, skip-uat]
-    if: ${{ !cancelled() && (needs.deploy-uat.result == 'success' || needs.skip-uat.result == 'success') }}
+    needs: deploy-uat
     uses: ./.github/workflows/deploy.yaml
     with:
       environment: Platform-Production
-  skip-prd:
-    needs: [deploy-uat, skip-uat]
-    if: ${{ !cancelled() && (needs.deploy-uat.result == 'success' || needs.skip-uat.result == 'success') }}
-    runs-on: ubuntu-latest
-    environment: Platform-Skip
-    steps: [{ run: echo "Production skipped" }]
