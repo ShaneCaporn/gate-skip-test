@@ -16,7 +16,8 @@ on:
         description: 'Production'
         type: choice
         options: [deploy, skip]
-        default: deploy  pull_request:
+        default: deploy
+  pull_request:
     types: [closed]
     branches:
       - develop
