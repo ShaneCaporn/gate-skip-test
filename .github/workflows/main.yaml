@@ -1,7 +1,14 @@
 name: Gate skip test
 on:
+  pull_request:
+    types: [closed]
+    branches: ['features/data-dog/**']
   workflow_dispatch:
     inputs:
+      branch_only:
+        description: Only exists on the data-dog branch
+        type: string
+        default: none
       qa:
         description: QA
         type: choice
