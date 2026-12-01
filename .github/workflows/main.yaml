@@ -1,59 +1,73 @@
-name: Main Pipeline
+name: 📦 Tag, Build and Push Docker Image
 on:
   workflow_dispatch:
   pull_request:
     types: [closed]
-    branches: [develop, test-manual]
+    branches:
+      - develop
+      - releases/**
+      - features/new-sub/**
 
-run-name: >-
-  ${{ (github.event.pull_request.base.ref || github.ref_name) == 'test-manual' && (github.event_name == 'workflow_dispatch' && 'Data-dog deploy' || 'Data-dog build only') ||
-      github.event_name == 'workflow_dispatch' && 'Development' || 'QA → UAT → Production' }} - ${{ github.event.pull_request.base.ref || github.ref_name }}
+run-name: |
+  📦 Build & Deploy [${{
+    startsWith(github.event.pull_request.base.ref || github.ref_name, 'features/new-sub/') && (github.event_name == 'workflow_dispatch' && 'New-sub Deploy' || 'New-sub Build') ||
+    github.event_name == 'workflow_dispatch' && 'Development' ||
+    github.event.pull_request.base.ref == 'develop' && 'QA' ||
+    startsWith(github.event.pull_request.base.ref, 'releases/') && 'UAT → Production' ||
+    github.head_ref || github.ref_name
+  }}] - ${{ github.head_ref || github.ref_name }}
 
 permissions:
   contents: read
 
 jobs:
   setup:
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true
+    name: 🗺️ Setup
+    if: |
+      (github.event_name == 'workflow_dispatch' && (startsWith(github.ref_name, 'users/') || startsWith(github.ref_name, 'features/new-sub/'))) ||
+      (github.event_name == 'pull_request' && github.event.pull_request.merged == true)
     runs-on: ubuntu-latest
     outputs:
-      route: ${{ steps.r.outputs.route }}
       subscription: ${{ steps.r.outputs.subscription }}
       matrix: ${{ steps.r.outputs.matrix }}
     steps:
       - id: r
+        name: 🗺️ Resolve environment from branch
         env:
           EVENT: ${{ github.event_name }}
           REF: ${{ github.event.pull_request.base.ref || github.ref_name }}
-          QA: ${{ inputs.qa }}
-          UAT: ${{ inputs.uat }}
-          PRD: ${{ inputs.prd }}
         run: |
-          if [[ "$REF" == "test-manual" ]]; then
-            echo "route=datadog" >> "$GITHUB_OUTPUT"; echo "subscription=NEW" >> "$GITHUB_OUTPUT"
+          if [[ "$REF" == features/new-sub/* ]]; then
+            SUB="NEW"; S=()
             if [[ "$EVENT" == "workflow_dispatch" ]]; then
-              S=(); [[ "$QA" != skip ]] && S+=(QA); [[ "$UAT" != skip ]] && S+=(UAT); [[ "$PRD" != skip ]] && S+=(Production)
-            else
-              S=()   # merge = build only
+              # dropdowns exist only in the features/new-sub/* copy of this file
+              [[ "$(jq -r '.inputs.qa  // "deploy"' "$GITHUB_EVENT_PATH")" != skip ]] && S+=(QA)
+              [[ "$(jq -r '.inputs.uat // "deploy"' "$GITHUB_EVENT_PATH")" != skip ]] && S+=(UAT)
+              [[ "$(jq -r '.inputs.prd // "deploy"' "$GITHUB_EVENT_PATH")" != skip ]] && S+=(Production)
             fi
-          elif [[ "$EVENT" == "workflow_dispatch" ]]; then
-            echo "route=dev" >> "$GITHUB_OUTPUT"; echo "subscription=CURRENT" >> "$GITHUB_OUTPUT"; S=(Development)
-          else
-            echo "route=existing" >> "$GITHUB_OUTPUT"; echo "subscription=CURRENT" >> "$GITHUB_OUTPUT"; S=(QA UAT Production)
-          fi
-          M=$(printf '%s\n' "${S[@]}" | jq -R . | jq -sc 'map(select(. != "")) | {include: map({environment: .})}')
-          echo "matrix=$M" >> "$GITHUB_OUTPUT"
-          echo "### Route: $REF ($EVENT) → stages: ${S[*]:-none (build only)}" >> "$GITHUB_STEP_SUMMARY"
+          elif [[ "$REF" == users/* ]]; then SUB="CURRENT"; S=(Development)
+          elif [[ "$REF" == "develop" ]]; then SUB="CURRENT"; S=(QA)
+          elif [[ "$REF" == releases/* ]]; then SUB="CURRENT"; S=(UAT Production)
+          else echo "::error::Branch $REF does not match any environment mapping"; exit 1; fi
+          echo "subscription=$SUB" >> "$GITHUB_OUTPUT"
+          echo "matrix=$(printf '%s\n' "${S[@]}" | jq -R . | jq -sc 'map(select(. != "")) | {include: map({environment: .})}')" >> "$GITHUB_OUTPUT"
+          {
+            echo "## 🗺️ Setup"
+            echo "| Branch | Subscription | Stages |"
+            echo "|---|---|---|"
+            echo "| \`$REF\` | $SUB | ${S[*]:-build only} |"
+          } >> "$GITHUB_STEP_SUMMARY"
 
-  build:
+  build-and-push:
+    name: 🐳 Build & Push (${{ needs.setup.outputs.subscription }} subscription)
     needs: setup
     runs-on: ubuntu-latest
     steps:
-      - run: echo "built image, pushed to ${{ needs.setup.outputs.subscription }} subscription registry"
+      - run: echo "Built image and pushed to the ${{ needs.setup.outputs.subscription }} subscription registry"
 
   deploy:
-    name: Deploy ${{ matrix.environment }}
-    needs: [setup, build]
+    name: 🚀 Deploy ${{ matrix.environment }}
+    needs: [setup, build-and-push]
     if: needs.setup.outputs.matrix != '{"include":[]}'
     strategy:
       matrix: ${{ fromJson(needs.setup.outputs.matrix) }}

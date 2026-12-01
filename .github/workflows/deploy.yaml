@@ -1,4 +1,4 @@
-name: Deploy
+name: 🚀 Deploy Container App
 on:
   workflow_call:
     inputs:
@@ -10,7 +10,8 @@ on:
         type: string
 jobs:
   deploy:
+    name: Deploy to ${{ inputs.environment }}
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}
     steps:
-      - run: echo "deployed to ${{ inputs.environment }} in ${{ inputs.subscription }} subscription"
+      - run: echo "Deployed to ${{ inputs.environment }} in the ${{ inputs.subscription }} subscription"
