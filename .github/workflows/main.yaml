@@ -23,7 +23,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - run: echo built
+      - run: echo "MARKER=DATADOG-BRANCH-COPY event=${{ github.event_name }} branch_only=${{ inputs.branch_only }}"
   deploy-qa:
     needs: build
     if: ${{ inputs.qa == 'deploy' }}
