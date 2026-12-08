@@ -22,31 +22,27 @@ properties:
           - name: ApplicationInsights__ConnectionString
             secretRef: app-insights-conn-string
           
-          # Datadog Options
-          - name: DD_SERVICE
-            value: sabre-receipt-consumer-svc
-          - name: DD_ENV
-            value: qa
-          - name: DD_VERSION
-            value: qa-latest
-          - name: DD_TRACE_ENABLED
-            value: "true"
-          - name: DD_TRACE_128_BIT_TRACEID_GENERATION_ENABLED
-            value: "true"
-          - name: DD_LOGS_INJECTION
-            value: "true"
-
           # Consumer Options
+          - name: Consumer__Queues__207-LU9L__Brand
+            value: "Mindtrip"
           - name: Consumer__Queues__207-LU9L__Queue
             value: "207"
           - name: Consumer__Queues__207-LU9L__Pcc
             value: "LU9L"
           - name: Consumer__Queues__207-LU9L__IsEnabled
             value: "true"
+          - name: Consumer__Queues__207-Q90M__Brand
+            value: "Grok"
+          - name: Consumer__Queues__207-Q90M__Queue
+            value: "207"
+          - name: Consumer__Queues__207-Q90M__Pcc
+            value: "Q90M"
+          - name: Consumer__Queues__207-Q90M__IsEnabled
+            value: "true"
           
           # Proxy Client Options
           - name: ProxyClient__BaseUrl
-            value: https://proxy.example
+            value: TODO-qa-sabre-proxy-url
           - name: ProxyClient__TimeoutInMilliseconds
             value: 30000
           - name: ProxyClient__RetryAttempts
@@ -77,11 +73,6 @@ properties:
             # Quartz Job Scheduler Options
           - name: QuartzSchedule__CronExpression
             value: "0 0/2 * * * ?"
-
-        # Datadog requirement - shared log volume with the platform sidecar
-        volumeMounts:
-          - volumeName: shared-volume
-            mountPath: /LogFiles
 
         resources:
           cpu: 0.25

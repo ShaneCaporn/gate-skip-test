@@ -1,0 +1,53 @@
+name: Plain deploy test (APIM-5717)
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  plain:
+    name: "${{ matrix.case }}"
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { case: "A hello-world app, KV secrets present", secrets: '[{"name":"sbr-ri-qlsnr-jwt-secret","keyVaultUrl":"https://kv/s/sbr-ri-qlsnr-jwt-secret","identity":"system"},{"name":"app-insights-conn-string","keyVaultUrl":"https://kv/s/app-insights-conn-string","identity":"system"}]', sidecar: false, expect: pass }
+          - { case: "B hello-world app, no secrets", secrets: '[]', sidecar: false, expect: fail }
+          - { case: "C app already has DD sidecar (future)", secrets: '[{"name":"datadog-api-key","keyVaultUrl":"https://kv/s/datadog-api-key","identity":"system"},{"name":"sbr-ri-qlsnr-jwt-secret","keyVaultUrl":"https://kv/s/sbr-ri-qlsnr-jwt-secret","identity":"system"},{"name":"app-insights-conn-string","keyVaultUrl":"https://kv/s/app-insights-conn-string","identity":"system"}]', sidecar: true, expect: pass }
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install yq (exact code from deploy workflow)
+        run: |
+          # ---- Install yq for YAML processing ----
+          YQ_VERSION=v4.44.3
+          sudo curl -sSL "https://github.com/mikefarah/yq/releases/download/${YQ_VERSION}/yq_linux_amd64" -o /usr/local/bin/yq
+          sudo chmod +x /usr/local/bin/yq
+
+
+      - name: Fake current app as Azure returns it
+        env:
+          SECRETS: ${{ matrix.secrets }}
+          SIDECAR: ${{ matrix.sidecar }}
+        run: |
+          C='[{"name":"default","image":"crsupplatcac.azurecr.io/mct/hello-world:latest"}]'
+          [[ "$SIDECAR" == "true" ]] && C='[{"name":"sabre-receipt-consumer-svc","image":"old"},{"name":"datadog-agent","image":"crsupplatcac.azurecr.io/datadog/serverless-init:1"}]'
+          jq -n --argjson s "$SECRETS" --argjson c "$C" '{properties:{configuration:{secrets:$s},template:{containers:$c}}}' > current.json
+      - name: Build + validate (exact code from deploy workflow)
+        id: m
+        continue-on-error: true
+        env:
+          DEV_MANIFEST: tests/manifests/qa.yaml
+          APP_IMAGE: crsupplatcac.azurecr.io/sabre-receipt-consumer-svc:v1.9.0-rc
+        run: bash tests/plain-deploy-segment.sh
+      - name: Assert
+        run: |
+          echo "outcome=${{ steps.m.outcome }} expected=${{ matrix.expect }}"
+          if [[ "${{ matrix.expect }}" == "pass" ]]; then
+            [[ "${{ steps.m.outcome }}" == "success" ]]
+            echo "containers: $(jq -c '[.properties.template.containers[] | {name,image}]' merged.json)"
+            echo "secrets:    $(jq -c '[.properties.configuration.secrets[].name]' merged.json)"
+            jq -e '.properties.template.containers[0].image == "crsupplatcac.azurecr.io/sabre-receipt-consumer-svc:v1.9.0-rc"' merged.json
+            jq -e '[.properties.configuration.secrets[].name] | (index("sbr-ri-qlsnr-jwt-secret") and index("app-insights-conn-string"))' merged.json
+            ! grep -qi datadog tests/manifests/qa.yaml
+          else
+            [[ "${{ steps.m.outcome }}" == "failure" ]]
+          fi
