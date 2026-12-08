@@ -41,9 +41,9 @@ jobs:
             SUB="NEW"; S=()
             if [[ "$EVENT" == "workflow_dispatch" ]]; then
               # dropdowns exist only in the features/new-sub/* copy of this file
-              [[ "$(jq -r '.inputs.qa  // "deploy"' "$GITHUB_EVENT_PATH")" != skip ]] && S+=(QA)
-              [[ "$(jq -r '.inputs.uat // "deploy"' "$GITHUB_EVENT_PATH")" != skip ]] && S+=(UAT)
-              [[ "$(jq -r '.inputs.prd // "deploy"' "$GITHUB_EVENT_PATH")" != skip ]] && S+=(Production)
+              [[ "$(jq -r '.inputs.qa  // "deploy"' "$GITHUB_EVENT_PATH")" != skip ]] && S+=(QA-PLATFORM)
+              [[ "$(jq -r '.inputs.uat // "deploy"' "$GITHUB_EVENT_PATH")" != skip ]] && S+=(UAT-PLATFORM)
+              [[ "$(jq -r '.inputs.prd // "deploy"' "$GITHUB_EVENT_PATH")" != skip ]] && S+=(PRD-PLATFORM)
             fi
           elif [[ "$REF" == users/* ]]; then SUB="CURRENT"; S=(Development)
           elif [[ "$REF" == "develop" ]]; then SUB="CURRENT"; S=(QA)
