@@ -1,0 +1,92 @@
+name: ca-sbr-ri-poll-sup-prd-cac
+
+properties:
+  managedEnvironmentId: /subscriptions/6862965a-77ec-4cd3-af3e-90d4e82134e7/resourceGroups/rg-shared_compute-sup-prd-cac/providers/Microsoft.App/managedEnvironments/cae-spoke-shared-sup-prd-cac
+
+  configuration:
+    registries:
+      - server: crsupplatcac.azurecr.io
+        identity: /subscriptions/6862965a-77ec-4cd3-af3e-90d4e82134e7/resourceGroups/rg-air_events_app-sup-prd-cac/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-sbr-ri-poll-sup-prd-cac
+    activeRevisionsMode: single
+
+  template:
+    containers:
+      - image: crsupplatcac.azurecr.io/sabre-receipt-consumer-svc:prd-latest
+        name: sabre-receipt-consumer-svc
+        env:
+          # Application Options
+          - name: WEBSITE_HOSTNAME
+            value: ca-sbr-ri-poll-sup-prd-cac
+          - name: DOTNET_ENVIRONMENT
+            value: Production
+          - name: ApplicationInsights__ConnectionString
+            secretRef: app-insights-conn-string
+          
+          # Datadog Options
+          - name: DD_SERVICE
+            value: sabre-receipt-consumer-svc
+          - name: DD_ENV
+            value: prd
+          - name: DD_VERSION
+            value: prd-latest
+          - name: DD_TRACE_ENABLED
+            value: "true"
+          - name: DD_TRACE_128_BIT_TRACEID_GENERATION_ENABLED
+            value: "true"
+          - name: DD_LOGS_INJECTION
+            value: "true"
+
+          # Consumer Options
+          - name: Consumer__Queues__207-LU9L__Queue
+            value: "207"
+          - name: Consumer__Queues__207-LU9L__Pcc
+            value: "LU9L"
+          - name: Consumer__Queues__207-LU9L__IsEnabled
+            value: "true"
+          
+          # Proxy Client Options
+          - name: ProxyClient__BaseUrl
+            value: "TODO-prd-sabre-proxy-url"
+          - name: ProxyClient__TimeoutInMilliseconds
+            value: 30000
+          - name: ProxyClient__RetryAttempts
+            value: 3
+          
+          # Jwt Options
+          - name: Jwt__Secret
+            secretRef: sbr-ri-qlsnr-jwt-secret
+          - name: Jwt__Audience
+            value: sabre-proxy-svc
+          - name: Jwt__Issuer
+            value: sabre-queue-consumer
+          - name: Jwt__ExpiresInMinutes
+            value: "30"
+          
+          # Azure Service Bus Options
+          - name: AzureServiceBus__Id
+            value: "sri"
+          - name: AzureServiceBus__IsEnabled
+            value: "true"
+          - name: AzureServiceBus__UseManagedIdentity
+            value: "true"
+          - name: AzureServiceBus__Namespace
+            value: sbns-shared-sup-prd-cac.servicebus.windows.net
+          - name: AzureServiceBus__TopicName
+            value: sbt-receipt.detection-sup-prd-cac
+
+            # Quartz Job Scheduler Options
+          - name: QuartzSchedule__CronExpression
+            value: "0 0/15 * * * ?"
+
+        # Datadog requirement - shared log volume with the platform sidecar
+        volumeMounts:
+          - volumeName: shared-volume
+            mountPath: /LogFiles
+
+        resources:
+          cpu: 0.25
+          memory: 0.5Gi
+    
+    scale:
+      minReplicas: 1
+      maxReplicas: 1

@@ -1,0 +1,84 @@
+name: Fix tests (APIM-5717 dual-deploy)
+on:
+  workflow_dispatch:
+    inputs:
+      qa: { type: choice, options: [deploy, skip], default: deploy }
+      uat: { type: choice, options: [deploy, skip], default: deploy }
+      prd: { type: choice, options: [deploy, skip], default: deploy }
+      expect_guard: { type: choice, options: [pass, fail], default: pass }
+permissions:
+  contents: read
+jobs:
+  guard:
+    name: "Fix 1 - stage-aware placeholder guard (qa=${{ inputs.qa }} uat=${{ inputs.uat }} prd=${{ inputs.prd }} expect=${{ inputs.expect_guard }})"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Guard (exact code from consumer dual-deploy main-pipeline)
+        id: g
+        continue-on-error: true
+        run: |
+          # Only check the manifests of the stages being deployed (deploy/skip dropdowns).
+          FAILED=0
+          for PAIR in "qa|tests/manifests/qa.yaml" "uat|tests/manifests/uat.yaml" "prd|tests/manifests/prd.yaml"; do
+            STAGE="${PAIR%%|*}"; YAML="${PAIR#*|}"
+            CHOICE=$(jq -r --arg s "$STAGE" '.inputs[$s] // "deploy"' "$GITHUB_EVENT_PATH")
+            [[ "$CHOICE" == "skip" ]] && continue
+            if grep -q 'TODO-' "$YAML"; then
+              echo "::error::$YAML still contains TODO- placeholders."
+              FAILED=1
+            fi
+          done
+          exit $FAILED
+
+      - name: Assert outcome == expected
+        run: |
+          echo "guard outcome=${{ steps.g.outcome }} expected=${{ inputs.expect_guard }}"
+          [[ "${{ steps.g.outcome }}" == "success" && "${{ inputs.expect_guard }}" == "pass" ]] || [[ "${{ steps.g.outcome }}" == "failure" && "${{ inputs.expect_guard }}" == "fail" ]]
+
+  kv-merge:
+    name: "Fix 2 - keep Key Vault secrets ({{ matrix.case }})"
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { case: "A jwt-as-keyvault-ref", secrets: '[{"name":"datadog-api-key","keyVaultUrl":"https://kv/s/dd","identity":"system"},{"name":"sbr-ri-qlsnr-jwt-secret","keyVaultUrl":"https://kv/s/jwt","identity":"system"},{"name":"app-insights-conn-string","keyVaultUrl":"https://kv/s/ai","identity":"system"},{"name":"other-platform-secret","keyVaultUrl":"https://kv/s/o","identity":"system"}]', expect: pass }
+          - { case: "B jwt-missing", secrets: '[{"name":"datadog-api-key","keyVaultUrl":"https://kv/s/dd","identity":"system"},{"name":"app-insights-conn-string","keyVaultUrl":"https://kv/s/ai","identity":"system"}]', expect: fail }
+          - { case: "C jwt-plain-value", secrets: '[{"name":"datadog-api-key","keyVaultUrl":"https://kv/s/dd","identity":"system"},{"name":"sbr-ri-qlsnr-jwt-secret"},{"name":"app-insights-conn-string","keyVaultUrl":"https://kv/s/ai","identity":"system"}]', expect: fail }
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install yq (exact code from deploy workflow)
+        run: |
+          # ---- Install yq for YAML processing ----
+          YQ_VERSION=v4.44.3
+          sudo curl -sSL "https://github.com/mikefarah/yq/releases/download/${YQ_VERSION}/yq_linux_amd64" -o /usr/local/bin/yq
+          sudo chmod +x /usr/local/bin/yq
+
+
+      - name: Fake current app (sidecar + secrets as Azure returns them)
+        env:
+          SECRETS: ${{ matrix.secrets }}
+        run: |
+          jq -n --argjson s "$SECRETS" '{properties:{configuration:{secrets:$s},template:{containers:[{name:"sabre-receipt-consumer-svc",image:"old"},{name:"datadog-agent",image:"crsupplatcac.azurecr.io/datadog/serverless-init:1",volumeMounts:[{volumeName:"shared-volume",mountPath:"/LogFiles"}]}],volumes:[{name:"shared-volume",storageType:"EmptyDir"}]}}}' > current.json
+      - name: Merge + validate (exact code from deploy workflow)
+        id: m
+        continue-on-error: true
+        env:
+          DEV_MANIFEST: tests/manifests/qa.yaml
+          PLATFORM_SIDECAR_NAME: datadog-agent
+          PLATFORM_SECRET_NAME: datadog-api-key
+          APP_IMAGE_NAME_OVERRIDE: crsupplatcac.azurecr.io/sabre-receipt-consumer-svc
+          APP_IMAGE_TAG_OVERRIDE: v1.8.0-rc
+        run: bash tests/merge-segment.sh
+      - name: Assert outcome == expected
+        run: |
+          echo "merge outcome=${{ steps.m.outcome }} expected=${{ matrix.expect }}"
+          if [[ "${{ matrix.expect }}" == "pass" ]]; then
+            [[ "${{ steps.m.outcome }}" == "success" ]]
+            echo "secrets: $(jq -c '[.properties.configuration.secrets[].name]' merged.json)"
+            jq -e '[.properties.configuration.secrets[].name] | (index("sbr-ri-qlsnr-jwt-secret") and index("app-insights-conn-string") and index("other-platform-secret") and index("datadog-api-key"))' merged.json
+            jq -e '[.properties.template.containers[].name] | index("datadog-agent")' merged.json
+          else
+            [[ "${{ steps.m.outcome }}" == "failure" ]]
+          fi
